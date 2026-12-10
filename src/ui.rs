@@ -259,6 +259,53 @@ impl PathSolverApp {
         }
     }
 
+    fn move_to_other_scope(&mut self, idx: usize) {
+        let path = self.entries[idx].path.trim().to_string();
+        let other_scope = match self.scope {
+            Scope::User => Scope::Machine,
+            Scope::Machine => Scope::User,
+        };
+        let norm = Self::normalize(&path);
+
+        let result = (|| -> std::io::Result<bool> {
+            let mut other_paths = registry::read_path(other_scope)?;
+            let already = other_paths.iter().any(|p| Self::normalize(p) == norm);
+
+            storage::create_backup(self.scope)?;
+            if !already {
+                other_paths.push(path.clone());
+                registry::write_path(other_scope, &other_paths)?;
+            }
+            // Удаляем путь из текущей ветки в реестре (остальные несохранённые правки не трогаем)
+            let mut current = registry::read_path(self.scope)?;
+            let before = current.len();
+            current.retain(|p| Self::normalize(p) != norm);
+            if current.len() != before {
+                registry::write_path(self.scope, &current)?;
+            }
+            Ok(already)
+        })();
+
+        match result {
+            Ok(already) => {
+                self.entries.retain(|e| Self::normalize(&e.path) != norm);
+                self.other_scope_paths.insert(norm);
+                self.recalculate_flags();
+                let target = match other_scope {
+                    Scope::User => t(self.lang, "scope.user"),
+                    Scope::Machine => t(self.lang, "scope.machine"),
+                };
+                let key = if already { "status.already_in_other" } else { "status.moved" };
+                self.status_msg = t(self.lang, key)
+                    .replacen("{}", &path, 1)
+                    .replacen("{}", target, 1);
+            }
+            Err(e) => {
+                self.status_msg = t(self.lang, "status.move_error").replace("{}", &e.to_string());
+            }
+        }
+    }
+
     fn save(&mut self) {
         self.persist_config();
 
@@ -589,6 +636,7 @@ impl eframe::App for PathSolverApp {
                 let mut to_remove = None;
                 let mut to_compress = None;
                 let mut to_expand = None;
+                let mut to_move = None;
                 let mut needs_recalc = false;
                 let query_lower = self.search_query.trim().to_lowercase();
                 let other_name = match self.scope {
@@ -644,7 +692,7 @@ impl eframe::App for PathSolverApp {
                                     (egui::Color32::GREEN, t(self.lang, "tip.ok").to_string())
                                 };
                                 ui.colored_label(color, "●").on_hover_text(tip);
-                                let right_controls_width = 135.0;
+                                let right_controls_width = 240.0;
                                 let text_width =
                                     (ui.available_width() - right_controls_width).max(150.0);
                                 if ui
@@ -656,6 +704,10 @@ impl eframe::App for PathSolverApp {
                                 {
                                     needs_recalc = true;
                                 }
+                                let move_key = match self.scope {
+                                    Scope::User => "btn.move_to_machine",
+                                    Scope::Machine => "btn.move_to_user",
+                                };
                                 if can_compress && junctions_supported {
                                     if ui
                                         .add_sized([82.0, 20.0], egui::Button::new(t(self.lang, "btn.junction")))
@@ -677,6 +729,17 @@ impl eframe::App for PathSolverApp {
                                 if ui.add_sized([24.0, 20.0], egui::Button::new(t(self.lang, "btn.remove"))).clicked() {
                                     to_remove = Some(i);
                                 }
+                                let can_move = self.scope == Scope::Machine || self.is_admin;
+                                if ui
+                                    .add_enabled_ui(can_move, |ui| {
+                                        ui.add_sized([95.0, 20.0], egui::Button::new(t(self.lang, move_key)))
+                                    })
+                                    .inner
+                                    .on_hover_text(t(self.lang, "tooltip.move_to_other"))
+                                    .clicked()
+                                {
+                                    to_move = Some(i);
+                                }
                             });
                         }
                     });
@@ -689,6 +752,9 @@ impl eframe::App for PathSolverApp {
                 }
                 if let Some(idx) = to_expand {
                     self.expand_one(idx);
+                }
+                if let Some(idx) = to_move {
+                    self.move_to_other_scope(idx);
                 }
                 if needs_recalc {
                     self.recalculate_flags();
