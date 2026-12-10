@@ -1,0 +1,111 @@
+name: Release
+
+# Push a tag like `v0.2.0` (matching the version in Cargo.toml) to build the
+# binaries for x64 and x86 and publish them as a GitHub release. Tags with a
+# suffix such as `v0.3.0-beta.1` are published as pre-releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Check version
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches Cargo.toml version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $match = Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1
+          $version = $match.Matches[0].Groups[1].Value
+          if ($tag -ne "v$version") {
+            Write-Error "Tag $tag does not match version $version in Cargo.toml"
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: version
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: x86
+            target: i686-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Test
+        run: cargo test --workspace --locked --target ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --workspace --release --locked --target ${{ matrix.target }}
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $arch = "${{ matrix.arch }}"
+          $bin = "target/${{ matrix.target }}/release"
+          $name = "winpath-solver-v${{ needs.version.outputs.version }}-windows-$arch"
+          New-Item -ItemType Directory -Force dist, $name | Out-Null
+          Copy-Item "$bin/winpath-gui.exe", "$bin/winpath.exe", README.md, LICENSE $name
+          Compress-Archive -Path "$name/*" -DestinationPath "dist/$name.zip"
+          Copy-Item "$bin/winpath-gui.exe" "dist/winpath-gui-$arch.exe"
+          Copy-Item "$bin/winpath.exe" "dist/winpath-$arch.exe"
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [version, build]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -File | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: WinPath Solver v${{ needs.version.outputs.version }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

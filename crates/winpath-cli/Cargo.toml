@@ -1,0 +1,19 @@
+[package]
+name = "winpath-cli"
+description = "Command-line tool to inspect and fix the Windows PATH"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "winpath"
+path = "src/main.rs"
+
+[dependencies]
+winpath-core.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

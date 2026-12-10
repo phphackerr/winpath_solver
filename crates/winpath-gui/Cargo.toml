@@ -1,0 +1,20 @@
+[package]
+name = "winpath-gui"
+description = "Desktop app to inspect and fix the Windows PATH"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "winpath-gui"
+path = "src/main.rs"
+
+[dependencies]
+winpath-core.workspace = true
+eframe.workspace = true
+egui.workspace = true
+
+[lints]
+workspace = true
