@@ -1,9 +1,15 @@
 use std::ffi::OsStr;
 use std::io;
+use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
-use windows_sys::Win32::Foundation::{LPARAM, WPARAM};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LPARAM, WPARAM};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
+    SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, SW_SHOWNORMAL, WM_SETTINGCHANGE,
 };
 use winreg::enums::*;
 use winreg::{RegKey, RegValue};
@@ -75,5 +81,69 @@ fn broadcast_env_change() {
             2000,
             std::ptr::null_mut(),
         );
+    }
+}
+
+/// Проверяет, запущено ли приложение от имени администратора (UAC Elevated)
+pub fn is_admin() -> bool {
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+
+        let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut ret_len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            &mut elevation as *mut _ as *mut _,
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut ret_len,
+        );
+        CloseHandle(token);
+
+        ok != 0 && elevation.TokenIsElevated != 0
+    }
+}
+
+/// Проверяет, включен ли «Режим разработчика» в Windows
+pub fn is_developer_mode() -> bool {
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock")
+        .and_then(|key| key.get_value::<u32, _>("AllowDevelopmentWithoutDevLicense"))
+        .map(|val| val == 1)
+        .unwrap_or(false)
+}
+
+/// Запускает копию текущего приложения с запросом прав администратора (UAC)
+pub fn restart_as_admin() -> io::Result<()> {
+    let exe_path = std::env::current_exe()?;
+    let exe_wide: Vec<u16> = exe_path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let verb_wide: Vec<u16> = OsStr::new("runas")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb_wide.as_ptr(),
+            exe_wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+
+    // По документации Win32, значение > 32 означает успешный запуск процесса
+    if (result as isize) > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
 }
