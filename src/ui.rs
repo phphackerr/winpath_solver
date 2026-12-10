@@ -237,6 +237,28 @@ impl PathSolverApp {
         .replace("{}", &count.to_string());
     }
 
+    fn expand_one(&mut self, idx: usize) {
+        let link = &self.entries[idx].path;
+        match junction::expand_junction(link) {
+            Ok(original_path) => {
+                self.entries[idx].path = original_path.clone();
+                self.recalculate_flags();
+                self.status_msg = format!(
+                    "{}",
+                    t(self.lang, "status.expanded")
+                )
+                .replace("{}", &original_path);
+            }
+            Err(e) => {
+                self.status_msg = format!(
+                    "{}",
+                    t(self.lang, "status.expand_error")
+                )
+                .replace("{}", &e.to_string());
+            }
+        }
+    }
+
     fn save(&mut self) {
         self.persist_config();
 
@@ -408,6 +430,15 @@ impl eframe::App for PathSolverApp {
                 });
             }
 
+            // Предупреждение, если диск папки ссылок не поддерживает NTFS Junctions
+            let junctions_supported = junction::supports_junctions(&self.config.junction_dir);
+            if !junctions_supported {
+                ui.colored_label(
+                    egui::Color32::LIGHT_RED,
+                    t(self.lang, "status.no_ntfs_warning"),
+                );
+            }
+
             // Панель инструментов (доступна только при can_edit)
             ui.add_enabled_ui(can_edit, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -557,6 +588,7 @@ impl eframe::App for PathSolverApp {
             ui.add_enabled_ui(can_edit, |ui| {
                 let mut to_remove = None;
                 let mut to_compress = None;
+                let mut to_expand = None;
                 let mut needs_recalc = false;
                 let query_lower = self.search_query.trim().to_lowercase();
                 let other_name = match self.scope {
@@ -587,6 +619,7 @@ impl eframe::App for PathSolverApp {
                         for i in visible_indices {
                             let can_compress = self.can_compress_entry(&self.entries[i]);
                             let entry = &mut self.entries[i];
+                            let is_junc = junction::is_junction(&entry.path);
                             ui.horizontal(|ui| {
                                 let (color, tip) = if !entry.exists {
                                     (
@@ -623,12 +656,20 @@ impl eframe::App for PathSolverApp {
                                 {
                                     needs_recalc = true;
                                 }
-                                if can_compress {
+                                if can_compress && junctions_supported {
                                     if ui
                                         .add_sized([82.0, 20.0], egui::Button::new(t(self.lang, "btn.junction")))
                                         .clicked()
                                     {
                                         to_compress = Some(i);
+                                    }
+                                } else if is_junc {
+                                    if ui
+                                        .add_sized([82.0, 20.0], egui::Button::new(t(self.lang, "btn.expand")))
+                                        .on_hover_text(t(self.lang, "tooltip.expand"))
+                                        .clicked()
+                                    {
+                                        to_expand = Some(i);
                                     }
                                 } else {
                                     ui.add_space(86.0);
@@ -645,6 +686,9 @@ impl eframe::App for PathSolverApp {
                 if let Some(idx) = to_remove {
                     self.entries.remove(idx);
                     needs_recalc = true;
+                }
+                if let Some(idx) = to_expand {
+                    self.expand_one(idx);
                 }
                 if needs_recalc {
                     self.recalculate_flags();
