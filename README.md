@@ -160,7 +160,7 @@ winpath remove   <ENTRY> [-s SCOPE]
 winpath move     <ENTRY> [-s SCOPE]
 winpath clean    [-s SCOPE] [--duplicates] [--shared] [--missing]
 winpath compress [ENTRY...] [-s SCOPE] [--dir DIR] [--min-len N]
-winpath expand   <ENTRY> [-s SCOPE] [--keep-link]
+winpath expand   <ENTRY> [-s SCOPE] [--keep-link] [--force]
 winpath backups  [list | restore [N|latest] -s SCOPE]
 winpath raw      [-s SCOPE]
 ```

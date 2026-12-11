@@ -146,9 +146,13 @@ texts! {
     status_duplicate: "Повтор записи №{}", "Duplicate of entry #{}";
     status_shared: "Уже есть в «{}»", "Also in {}";
     badge_junction: "junction", "junction";
+    badge_junction_foreign: "внешний junction", "external junction";
     chip_missing: "не найдена", "not found";
     chip_duplicate: "= №{}", "= #{}";
     badge_junction_tooltip: "Junction-ссылка на {}", "Junction to {}";
+    badge_junction_foreign_tooltip:
+        "{} — junction, установленный другой программой; оставлен как есть",
+        "{} is a junction installed by other software; left as is";
     badge_vars_tooltip: "Содержит переменные: {}", "Contains variables: {}";
     remove: "Удалить", "Remove";
     move_to: "Перенести в «{}»", "Move to {}";

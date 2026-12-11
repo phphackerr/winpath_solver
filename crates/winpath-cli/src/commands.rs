@@ -239,8 +239,10 @@ fn list(ctx: &Ctx, args: &Args) -> Result<ExitCode> {
             if info.in_other_scope && info.status() != Status::Shared {
                 notes.push(format!("also in {}", scope.other()));
             }
-            if info.is_junction {
+            if info.expandable {
                 notes.push("junction".into());
+            } else if info.is_junction {
+                notes.push("external junction".into());
             }
             if info.compressible {
                 notes.push("long".into());
@@ -482,7 +484,7 @@ fn compress(ctx: &Ctx, args: &Args) -> Result<ExitCode> {
 }
 
 fn expand(ctx: &Ctx, args: &Args) -> Result<ExitCode> {
-    args.expect_options(&["scope", "keep-link", "dir"])?;
+    args.expect_options(&["scope", "keep-link", "dir", "force"])?;
     args.expect_positionals(1, 1)?;
     let scope = scope_arg(args)?;
     let managed_dir = args
@@ -492,6 +494,12 @@ fn expand(ctx: &Ctx, args: &Args) -> Result<ExitCode> {
     let mut ws = ctx.load()?;
     let idx = resolve(&ws, scope, &args.positionals[0], &ctx.probe)?;
     let link = ctx.probe.expand(&ws.entries(scope)[idx]);
+    if !pathlist::is_within(&link, &ctx.probe.expand(&managed_dir)) && !args.flag("force") {
+        return Err(Error::Failed(format!(
+            "'{link}' was not created by winpath (it is outside {managed_dir}) and is \
+             probably managed by other software; use --force to expand it anyway"
+        )));
+    }
     let target = sys_junction::target(link.as_ref())
         .map_err(|e| Error::Failed(format!("'{link}' is not a junction: {e}")))?;
     ws.replace(scope, idx, target.to_string_lossy().into_owned());

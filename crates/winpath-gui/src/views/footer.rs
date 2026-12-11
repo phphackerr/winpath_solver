@@ -17,21 +17,29 @@ pub fn show(ui: &mut egui::Ui, model: &Model, out: &mut Vec<Action>) {
         // Length meter.
         let len = analysis.length;
         let fraction = (len as f32 / LEGACY_LIMIT as f32).min(1.0);
-        let color = if len > LEGACY_LIMIT {
-            pal.error
-        } else if fraction > 0.85 {
-            pal.duplicate
-        } else {
-            pal.ok
+        let color = match fraction {
+            f if f >= 0.90 => pal.error,
+            f if f >= 0.75 => pal.orange,
+            f if f >= 0.60 => pal.duplicate,
+            _ => pal.ok,
         };
+        // The count goes next to the bar, not on it: text over a half-filled
+        // bar sits on two backgrounds and is unreadable on one of them.
+        let tip = fmt(tr.length_tooltip, &[&len, &LEGACY_LIMIT]);
         ui.add(
             egui::ProgressBar::new(fraction)
-                .desired_width(150.0)
-                .desired_height(16.0)
-                .fill(color)
-                .text(RichText::new(format!("{len} / {LEGACY_LIMIT}")).small()),
+                .desired_width(120.0)
+                .desired_height(10.0)
+                .fill(color),
         )
-        .on_hover_text(fmt(tr.length_tooltip, &[&len, &LEGACY_LIMIT]));
+        .on_hover_text(&tip);
+        let label = RichText::new(format!("{len} / {LEGACY_LIMIT}")).monospace();
+        let label = if fraction >= 0.60 {
+            label.color(color)
+        } else {
+            label
+        };
+        ui.label(label).on_hover_text(tip);
 
         if let Some(notice) = &model.notice {
             let color = match notice.level {

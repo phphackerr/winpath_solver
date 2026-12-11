@@ -36,6 +36,10 @@ pub struct EntryInfo {
     pub in_other_scope: bool,
     /// Can be replaced by a short junction (see [`CompressPolicy`]).
     pub compressible: bool,
+    /// A junction this tool created (inside [`CompressPolicy::junction_dir`]),
+    /// so it can be expanded back. Junctions installed by other software
+    /// (e.g. Oracle's `javapath`) are left as they are.
+    pub expandable: bool,
     /// Length of the raw entry in UTF-16 code units.
     pub len: usize,
 }
@@ -175,8 +179,11 @@ pub fn analyze(
                 exists,
                 duplicate_of,
                 compressible: false,
+                expandable: false,
             };
             info.compressible = policy.allows(raw, &info, probe);
+            info.expandable = info.is_junction
+                && pathlist::is_within(&info.expanded, &probe.expand(&policy.junction_dir));
             info
         })
         .collect();
@@ -261,6 +268,24 @@ mod tests {
         let flags: Vec<bool> = a.entries.iter().map(|e| e.compressible).collect();
         assert_eq!(flags, vec![true, false, false, false, false]);
         assert!(a.entries[3].is_junction);
+        assert!(a.entries[3].expandable);
+    }
+
+    #[test]
+    fn foreign_junctions_are_not_expandable() {
+        let javapath = r"C:\Program Files\Common Files\Oracle\Java\javapath";
+        let p = FakeProbe::new()
+            .with_dirs([javapath, r"C:\bin\tool"])
+            .with_junctions([javapath, r"C:\bin\tool"]);
+        let a = analyze(
+            &v(&[javapath, r"C:\bin\tool"]),
+            &[],
+            &p,
+            &CompressPolicy::default(),
+        );
+        assert!(a.entries[0].is_junction && !a.entries[0].expandable);
+        assert!(!a.entries[0].compressible);
+        assert!(a.entries[1].expandable);
     }
 
     #[test]

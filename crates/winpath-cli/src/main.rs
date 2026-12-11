@@ -28,7 +28,7 @@ COMMANDS:
                   Remove problem entries (all three kinds if none is given)
     compress  [ENTRY...] [-s SCOPE] [--dir DIR] [--min-len N]
                   Replace long entries with short NTFS junctions
-    expand    <ENTRY> [-s SCOPE] [--keep-link]
+    expand    <ENTRY> [-s SCOPE] [--keep-link] [--force]
                   Replace a junction entry with the folder it points to
     backups   [list | restore [N|latest] -s SCOPE]
                   List snapshots or restore one scope from a snapshot

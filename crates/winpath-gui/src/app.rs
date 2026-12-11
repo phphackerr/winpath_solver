@@ -518,6 +518,9 @@ impl App {
         let Some(info) = self.model.analysis(scope).entries.get(i).cloned() else {
             return;
         };
+        if !info.expandable {
+            return;
+        }
         match sys_junction::target(info.expanded.as_ref()) {
             Ok(target) => {
                 let target = target.to_string_lossy().into_owned();

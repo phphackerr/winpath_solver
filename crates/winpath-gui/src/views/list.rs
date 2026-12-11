@@ -128,7 +128,7 @@ pub fn show(ui: &mut egui::Ui, model: &Model, state: &mut UiState, out: &mut Vec
                         }
                         // Fixed slot so the columns line up on every row: the same
                         // button is always laid out, just hidden when it has no use.
-                        let (icon, color, enabled, tip, action) = if info.is_junction {
+                        let (icon, color, enabled, tip, action) = if info.expandable {
                             (
                                 icons::EXPAND,
                                 pal.unlink,
@@ -145,7 +145,7 @@ pub fn show(ui: &mut egui::Ui, model: &Model, state: &mut UiState, out: &mut Vec
                                 Action::Compress(i),
                             )
                         };
-                        let visible = info.compressible || info.is_junction;
+                        let visible = info.compressible || info.expandable;
                         let clicked = ui
                             .scope(|ui| {
                                 if !visible {
@@ -162,8 +162,20 @@ pub fn show(ui: &mut egui::Ui, model: &Model, state: &mut UiState, out: &mut Vec
                         // Labels, so problems are readable without hovering. Laid out
                         // right-to-left; on screen: not found · = #N · scope · % · junction.
                         if info.is_junction {
-                            chip(ui, tr.badge_junction, pal.link)
-                                .on_hover_text(fmt(tr.badge_junction_tooltip, &[&info.expanded]));
+                            if info.expandable {
+                                chip(ui, tr.badge_junction, pal.link).on_hover_text(fmt(
+                                    tr.badge_junction_tooltip,
+                                    &[&info.expanded],
+                                ));
+                            } else {
+                                // Installed by other software: grey and locked, so it
+                                // reads as "not ours, left alone" without hovering.
+                                let text = format!("{} {}", icons::LOCK, tr.badge_junction_foreign);
+                                chip(ui, &text, pal.muted).on_hover_text(fmt(
+                                    tr.badge_junction_foreign_tooltip,
+                                    &[&info.expanded],
+                                ));
+                            }
                         }
                         if info.has_vars {
                             chip(ui, "%", pal.muted)
@@ -314,7 +326,7 @@ fn context_menu(
             Action::Compress(i),
         );
     }
-    if info.is_junction {
+    if info.expandable {
         item(
             ui,
             writable,

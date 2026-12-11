@@ -3207,7 +3207,7 @@ dependencies = [
 
 [[package]]
 name = "winpath-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "winpath-core",
@@ -3215,7 +3215,7 @@ dependencies = [
 
 [[package]]
 name = "winpath-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3224,7 +3224,7 @@ dependencies = [
 
 [[package]]
 name = "winpath-gui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "egui",
